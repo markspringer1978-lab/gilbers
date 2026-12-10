@@ -6,6 +6,8 @@
 <meta name="description" content="Gilbers is a WebXR horror-tag game for Meta Quest and desktop. Push off the floor, shelves and walls gorilla-tag style, collect the orbs, dodge the red things that hunt by sound and by your flashlight beam. One dark grocery store, three shifts, no build step.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#070b09">
+<meta http-equiv="cache-control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="pragma" content="no-cache">
 <style>
 :root{
   --bg:#070b09; --bg2:#0d1210; --fg:#e8efe6; --dim:#93a397; --acc:#9bd86a; --acc2:#6fae44;
@@ -216,7 +218,7 @@ const CFG = {
   world:  { w: 88, d: 72, h: 7.0, wall: 0.6 },
   player: { eye: 1.58, radius: 0.22, headRadius: 0.19, step: 0.62, lives: 3,
             spawn: { x: 0, z: 27 } },
-  push:   { reach: 0.075, gain: 1.0, maxSpeed: 7.4, minKick: 0.55,
+  push:   { reach: 0.105, gain: 1.0, maxSpeed: 7.4, minKick: 0.55,
             airDrag: 1.45, groundDrag: 9.5, cooldown: 0.10, wallKickBoost: 1.25,
             soundAt: 0.9 },
   walk:   { speed: 3.05, sprint: 4.35, accel: 16, snapMs: 0.26,
