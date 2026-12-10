@@ -127,8 +127,6 @@ kbd{font:inherit;font-size:.78rem;background:rgba(255,255,255,.09);border:1px so
         <select id="setSnap"><option value="0">Off</option><option value="30" selected>30°</option><option value="45">45°</option></select></div>
       <div class="setrow"><label>Motion vignette<small>Darkens the edges of your view as you move.</small></label>
         <select id="setVig"><option value="0">Off</option><option value="0.55">Low</option><option value="0.85">High</option></select></div>
-      <div class="setrow"><label>Movement<small>Hands only is Gorilla Tag: push off surfaces, no stick walking. Hands + stick adds a walking fallback.</small></label>
-        <select id="setMove"><option value="hands" selected>Hands only</option><option value="both">Hands + stick</option></select></div>
       <div class="setrow"><label>Play position<small>Seated keeps the start controls within reach.</small></label>
         <select id="setSeated"><option value="0">Standing</option><option value="1">Seated</option></select></div>
       <div class="setrow"><label>Flashlight hand<small>Which hand holds the light.</small></label>
@@ -139,7 +137,7 @@ kbd{font:inherit;font-size:.78rem;background:rgba(255,255,255,.09);border:1px so
     <details id="howto">
       <summary>How to play</summary>
       <div class="howto">
-        <p><strong>Move in VR (Gorilla Tag style):</strong> put a palm on the floor, a shelf or a wall and sweep it fast — you move at the speed your hand swept, and you keep gliding after the hand leaves. Two hands at once average out, so leaning on both does not make you faster. Push a wall at an angle to kick off it, and grab the top of a shelf to pull yourself up. In hands-only mode your body has no collision at all — only your two hands touch the store, so you cannot stand on crates or shelf tops, you hang from them. On the left controller <kbd>Y</kbd> switches between hands-only and hands + stick walking; hands-only is the default and how the store is meant to be played.</p>
+        <p><strong>Move in VR (Gorilla Tag style):</strong> put a palm on the floor, a shelf or a wall and sweep it fast — you move at the speed your hand swept, and you keep gliding after the hand leaves. Two hands at once average out, so leaning on both does not make you faster. Push a wall at an angle to kick off it, and grab the top of a shelf to pull yourself up. In hands-only mode your body has no collision at all — only your two hands touch the store, so you cannot stand on crates or shelf tops, you hang from them. There is no stick walking in VR — your hands are the only way you move.</p>
         <p><strong>Move without VR:</strong> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, drag to look, <kbd>Space</kbd> to push off the floor, <kbd>F</kbd> for the flashlight, <kbd>Shift</kbd> to sprint.</p>
         <p><strong>Day and night:</strong> every shift opens in daylight — the ceiling lights are on and the store is empty, so that is your window to move the orbs. Then the lights flicker, die, and the red things come out. Watch the day/night chip for how long you have.</p>
         <p><strong>Goal:</strong> collect every orb in the shift, avoid the red things, keep the AI survivors alive. Three shifts, each darker and faster than the last.</p>
@@ -1427,12 +1425,7 @@ function createGame(W){
     }else{
       G.soothe=Math.max(0,G.soothe-dt*2.6);
     }
-    if(ADMIN.fly){
-      vel.y=damp(vel.y,0,4,dt);
-      const st=readStick('left');
-      if(Math.abs(st.y)>0.2) rig.position.y+=(-st.y)*4.2*dt*ADMIN.speed;
-      camera.getWorldDirection(fwV);
-    }else vel.y-=(contacts>0?3.5:17)*dt;
+    vel.y-=(contacts>0?3.5:17)*dt;
     const maxAir=CFG.push.maxSpeed*1.22;
     const hs=Math.hypot(vel.x,vel.z);
     if(hs>maxAir){ vel.x*=maxAir/hs; vel.z*=maxAir/hs; }
@@ -1463,8 +1456,7 @@ function createGame(W){
     /* Gorilla Tag mode: nothing but the store floor carries your weight —
        no body, no legs, so you cannot stand on crates or shelf tops. */
     const gy=G.gorilla?0:groundAt(rig.position.x,rig.position.z,rig.position.y);
-    if(ADMIN.fly){ grounded=false; }
-    else if(rig.position.y<=gy+0.02&&vel.y<=0.4){
+    if(rig.position.y<=gy+0.02&&vel.y<=0.4){
       if(!grounded&&vel.y<-3.2){ A.thud(.6,rig.position); emitNoise(rig.position.clone(),0.7); burst(tmpC.copy(rig.position).setY(rig.position.y+0.06),10,0x7f8478,1.6,0.4); haptic(0,.5,80); haptic(1,.5,80); }
       rig.position.y=gy;
       if(vel.y<0) vel.y=0;
@@ -1500,16 +1492,12 @@ function createGame(W){
       stepT-=dt;
       if(stepT<=0){ A.step(); stepT=sprint?0.30:0.44; emitNoise(rig.position.clone(),0.25); }
     }
-    if(keys.Space&&grounded){
-      vel.y=5.6; grounded=false;
-      if(!ADMIN.fly){ A.thud(.45); emitNoise(rig.position.clone(),0.5); }
-    }
-    if(ADMIN.fly&&keys.Space) rig.position.y+=6*dt;
+    if(keys.Space&&grounded){ vel.y=5.6; grounded=false; A.thud(.45); emitNoise(rig.position.clone(),0.5); }
     G.seated=G.seated; // flat ignores seated
     vel.y-=17*dt;
     rig.position.y+=vel.y*dt;
     const gy=groundAt(rig.position.x,rig.position.z,rig.position.y);
-    if(rig.position.y<=gy){ rig.position.y=gy; if(!ADMIN.fly){ vel.y=0; } grounded=true; }
+    if(rig.position.y<=gy){ rig.position.y=gy; vel.y=0; grounded=true; }
     else grounded=false;
     if(!ADMIN.noclip){
       rig.position.x=clamp(rig.position.x,-39.2,33.2);
@@ -2237,33 +2225,11 @@ function createGame(W){
     return {begin,update,toDay,goNight,lights};
   })();
 
-  /* left Y switches hands-only / hands + stick, inside or outside a shift */
-  let yPrev2=false, yCool=0;
-  function watchVrToggle(dt){
-    if(!G.vr) return;
-    const s=renderer.xr.getSession&&renderer.xr.getSession(); if(!s) return;
-    let y=false;
-    for(const src of s.inputSources){
-      const b=src.gamepad&&src.gamepad.buttons;
-      if(src.handedness==='left'&&b&&b[5]&&b[5].pressed) y=true;
-    }
-    yCool-=dt;
-    if(y&&!yPrev2&&yCool<=0){
-      G.gorilla=!G.gorilla;
-      const el=document.getElementById('setMove'); if(el) el.value=G.gorilla?'hands':'both';
-      A.ui(); haptic(0,0.3,50);
-      say(G.gorilla?'Gorilla mode — hands only':'Hands + stick walking',2.4);
-      yCool=0.5;
-    }
-    yPrev2=y;
-  }
-
   /* ------------------------------ admin ------------------------------ */
   const ADMIN=(function(){
-    const S={open:false,sel:0,fly:false,speed:1,pull:false,noclip:false,god:false,
+    const S={open:false,sel:0,speed:1,pull:false,noclip:false,god:false,
              freeze:false,reveal:false,light:false,lock:null};
     const ROWS=[
-      {k:'fly',     label:'Fly',                   type:'toggle', note:'Stick moves you where you look'},
       {k:'speed',   label:'Speed boost',           type:'cycle',  opts:[1,2,4], note:'Multiplies your movement'},
       {k:'pull',    label:'Pull mod',              type:'toggle', note:'Aim at an orb or a wall and hold G / grip'},
       {k:'noclip',  label:'Noclip',                type:'toggle', note:'Through shelves and walls'},
@@ -2377,7 +2343,6 @@ function createGame(W){
         else if(r.k==='spawn'){ spawnAhead(); }
         else if(r.k==='close'){ S.open=false; }
       }
-      if(r.k==='fly'){ if(S.fly){ vel.set(0,0,0); } else { grounded=true; } }
       if(r.k==='reveal') applyReveal();
       paintDom(); if(G.vr) paintVr();
     }
@@ -2488,7 +2453,7 @@ function createGame(W){
     });
 
     return {S,toggle,open,update,activate,paintDom,paintVr,
-            get fly(){return S.fly}, get speed(){return S.speed}, get noclip(){return S.noclip},
+            get speed(){return S.speed}, get noclip(){return S.noclip},
             get god(){return S.god}, get freeze(){return S.freeze},
             pullHeld(){ return !!keys.KeyG; }};
   })();
@@ -2553,7 +2518,6 @@ function createGame(W){
       }
       moteGeo.attributes.position.needsUpdate=true;
     }
-    watchVrToggle(dt);
     if(G.mode==='lobby'){
       /* You have to be able to walk to the green pad, so the lobby keeps the
          same hand locomotion as the shift; without this you stand still. */
@@ -2622,7 +2586,7 @@ function createGame(W){
     G.vignetteAmt=parseFloat($('setVig').value)||0;
     G.seated=$('setSeated').value==='1';
     G.dominant=parseInt($('setHand').value,10);
-    G.gorilla=($('setMove').value||'hands')!=='both';
+    G.gorilla=true;                     // VR is hands-only, always
     const vol=parseFloat($('setVol').value);
     A.setVolume(isNaN(vol)?0.75:vol);
     seatedBtn.visible=G.seated&&G.mode==='lobby';
@@ -2631,7 +2595,7 @@ function createGame(W){
     try{
       localStorage.setItem('gilbers.settings',JSON.stringify({
         snap:$('setSnap').value,vig:$('setVig').value,seated:$('setSeated').value,
-        hand:$('setHand').value,vol:$('setVol').value,move:$('setMove').value
+        hand:$('setHand').value,vol:$('setVol').value
       }));
     }catch(e){}
   }
@@ -2643,10 +2607,9 @@ function createGame(W){
       if(s.seated!=null)$('setSeated').value=s.seated;
       if(s.hand!=null)$('setHand').value=s.hand;
       if(s.vol!=null)$('setVol').value=s.vol;
-      if(s.move!=null)$('setMove').value=s.move;
     }catch(e){}
   })();
-  ['setSnap','setVig','setSeated','setHand','setVol','setMove'].forEach(id=>{
+  ['setSnap','setVig','setSeated','setHand','setVol'].forEach(id=>{
     $(id).addEventListener('change',()=>{ applySettings(); saveSettings(); A.ui(); });
   });
 
