@@ -100,6 +100,7 @@ kbd{font:inherit;font-size:.78rem;background:rgba(255,255,255,.09);border:1px so
   <div id="hudTop">
     <span id="hRound">Round 1/3</span>
     <span id="hOrbs">0 / 3 orbs</span>
+    <span id="hPhase">Daylight</span>
     <span id="hTime">3:00</span>
     <span id="hScore">0 pts</span>
     <span id="hLives">● ● ●</span>
@@ -138,10 +139,12 @@ kbd{font:inherit;font-size:.78rem;background:rgba(255,255,255,.09);border:1px so
       <div class="howto">
         <p><strong>Move in VR:</strong> push your hands against the floor, shelves or walls and pull away — momentum carries you. Push a wall at an angle to kick off it. Your feet and body now collide too, so you can climb shelf tops and the catwalk.</p>
         <p><strong>Move without VR:</strong> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, drag to look, <kbd>Space</kbd> to push off the floor, <kbd>F</kbd> for the flashlight, <kbd>Shift</kbd> to sprint.</p>
+        <p><strong>Day and night:</strong> every shift opens in daylight — the ceiling lights are on and the store is empty, so that is your window to move the orbs. Then the lights flicker, die, and the red things come out. Watch the day/night chip for how long you have.</p>
         <p><strong>Goal:</strong> collect every orb in the shift, avoid the red things, keep the AI survivors alive. Three shifts, each darker and faster than the last.</p>
         <p><strong>Monsters:</strong> they hear hand impacts, footsteps and landings, and they come for your flashlight beam. When one crouches and its eyes flare, you have about a second to move — that is the dodge window.</p>
         <p><strong>Flashlight:</strong> hold the beam on a charging monster to stagger it — it buys a few seconds, not a free kill. The trigger toggles the light in VR, <kbd>F</kbd> on a keyboard.</p>
         <p><strong>Turning:</strong> the left stick walks, the right stick snap-turns (set the step in comfort settings). On the result screen the trigger or A continues.</p>
+        <p><strong>Admin menu:</strong> <kbd>`</kbd> on a keyboard, or <kbd>B</kbd> on the right controller in VR. Fly, speed boost, pull mod, noclip, god mode, freeze monsters, force day or night, teleport to the nearest orb, spawn a monster.</p>
       </div>
     </details>
   </div>
@@ -170,7 +173,7 @@ kbd{font:inherit;font-size:.78rem;background:rgba(255,255,255,.09);border:1px so
 
 /* UI wiring first, so the buttons answer even if WebGL or the game throws. */
 const $ = id => document.getElementById(id);
-const elNote=$('note'), elUI=$('ui'), elHUD=$('hud'), elToast=$('toast'),
+const elNote=$('note'), elUI=$('ui'), elHUD=$('hud'), elToast=$('toast'), elPhase=$('hPhase'),
       elRound=$('hRound'), elOrbs=$('hOrbs'), elTime=$('hTime'), elScore=$('hScore'),
       elLives=$('hLives'), elObjective=$('objective'), elVignette=$('vignette'),
       elDmg=$('dmgflash'), elSummary=$('summary'), elSumTitle=$('sumTitle'),
@@ -857,6 +860,7 @@ function initWorld(){
   })();
 
   /* ceiling strip lights: emissive only, no per-light cost */
+  let stripMat=null;
   (function stripLights(){
     const housings=[], panels=[];
     for(let z=-30;z<=30;z+=12)for(const x of [-18,-2,14,28]){
@@ -864,6 +868,7 @@ function initWorld(){
     }
     instanced(geoFor(0.34,0.12,3.6),M.metalDark,housings,{cast:false});
     const panelMat=new T.MeshBasicMaterial({color:0x9ab594});
+    stripMat=panelMat;
     instanced(geoFor(0.24,0.04,3.3),panelMat,panels,{cast:false});
   })();
 
@@ -896,7 +901,7 @@ function initWorld(){
     {p:[-24,3.78,-16],tier:3,name:'catwalk'}
   ];
 
-  return { renderer, scene, camera, rig, hemi, M, colliders, addBox, addCollider, instanced,
+  return { renderer, scene, camera, rig, hemi, stripMat, M, colliders, addBox, addCollider, instanced,
     geoFor, ORB_ANCHORS, storeFloor, wingFloor,
     pad, padRing, colorBalls, seatedBtn, motes, moteGeo, moteMat, MOTE, mspd,
     lobbyLight, fzLight, whLight, lobbyCenter, gondolaXs, gondolaZs };
@@ -909,7 +914,7 @@ function initWorld(){
 function createGame(W){
   const T=THREE;
   const {renderer,scene,camera,rig,M,colliders,pad,padRing,colorBalls,seatedBtn,
-         motes,moteGeo,mspd,MOTE,hemi}=W;
+         motes,moteGeo,mspd,MOTE,hemi,stripMat}=W;
   const clock=new T.Clock();
 
   const G={
@@ -1065,7 +1070,10 @@ function createGame(W){
   const handSide=[1,1], hasPad=[false,false];
   const ctrls=[0,1].map(i=>{
     const c=renderer.xr.getController(i); rig.add(c);
-    c.addEventListener('selectstart',()=>{ if(G.mode==='lobby') startRun(); else toggleFlash(); });
+    c.addEventListener('selectstart',()=>{
+      if(ADMIN.S.open){ ADMIN.activate(); return; }        // the menu takes the trigger
+      if(G.mode==='lobby') startRun(); else toggleFlash();
+    });
     return c;
   });
 
@@ -1221,7 +1229,7 @@ function createGame(W){
     const c=wrist.ctx, w=384,h=192;
     const secs=G.mode==='caught'?G.spectateT:(G.mode==='play'?G.timeLeft:0);
     let key='';
-    if(G.mode==='play') key='p'+G.round+G.orbs+G.orbsLeft+Math.ceil(secs)+G.lives+G.score+Math.ceil(G.msgT*4)+G.msg;
+    if(G.mode==='play') key='p'+G.round+G.orbs+G.orbsLeft+Math.ceil(secs)+G.lives+G.score+Math.ceil(G.msgT*4)+G.msg+(G.phase||'')+Math.ceil(G.phaseT||0);
     else if(G.mode==='caught') key='c'+Math.ceil(secs)+G.msg;
     else key='o'+G.mode+G.score+G.round+Math.ceil(G.msgT*4)+G.msg;
     if(key===hudCache.k) return; hudCache.k=key;
@@ -1238,7 +1246,11 @@ function createGame(W){
       c.fillText(fmtTime(secs), w-18, 12);
       c.fillStyle='#93a397'; c.font='13px Arial'; c.fillText('TIME', w-20, 60);
       c.textAlign='left'; c.fillStyle='#93a397'; c.font='14px Arial';
-      c.fillText('SHIFT '+G.round+'/3 · '+CFG.rounds[G.round].name, 18, 82);
+      c.fillText('SHIFT '+(G.round+1)+'/3 · '+CFG.rounds[G.round].name, 18, 82);
+      c.textAlign='right'; c.font='bold 15px Arial';
+      c.fillStyle=G.phase==='night'?'#e2564a':G.phase==='flicker'?'#e8c23a':'#9bd86a';
+      c.fillText(G.phase==='night'?'NIGHT':(G.phase==='flicker'?'LIGHTS FAILING':'DAYLIGHT '+fmtTime(G.phaseT||0)), w-18, 84);
+      c.textAlign='left';
       c.fillStyle='#e2564a'; c.font='bold 20px Arial';
       let hearts=''; for(let i=0;i<CFG.player.lives;i++) hearts+= i<G.lives?'● ':'○ ';
       c.fillText(hearts, 18, 106);
@@ -1413,11 +1425,16 @@ function createGame(W){
     }else{
       G.soothe=Math.max(0,G.soothe-dt*2.6);
     }
-    vel.y-=(contacts>0?3.5:17)*dt;
+    if(ADMIN.fly){
+      vel.y=damp(vel.y,0,4,dt);
+      const st=readStick('left');
+      if(Math.abs(st.y)>0.2) rig.position.y+=(-st.y)*4.2*dt*ADMIN.speed;
+      camera.getWorldDirection(fwV);
+    }else vel.y-=(contacts>0?3.5:17)*dt;
     const maxAir=CFG.push.maxSpeed*1.22;
     const hs=Math.hypot(vel.x,vel.z);
     if(hs>maxAir){ vel.x*=maxAir/hs; vel.z*=maxAir/hs; }
-    rig.position.addScaledVector(vel,dt);
+    rig.position.addScaledVector(vel,dt*ADMIN.speed);
 
     /* thumbstick walking (never in gorilla mode) */
     const st=readStick('left');
@@ -1425,7 +1442,7 @@ function createGame(W){
     if(walking&&grounded){
       camera.getWorldDirection(fwV); fwV.y=0; fwV.normalize();
       const rx=-fwV.z, rz=fwV.x;
-      const spd=CFG.walk.speed*(G.seated?CFG.walk.seatedScale:1);
+      const spd=CFG.walk.speed*ADMIN.speed*(G.seated?CFG.walk.seatedScale:1);
       const tx=(fwV.x*(-st.y)+rx*st.x), tz=(fwV.z*(-st.y)+rz*st.x);
       const l=Math.hypot(tx,tz)||1;
       rig.position.x+=tx/l*spd*dt; rig.position.z+=tz/l*spd*dt;
@@ -1434,7 +1451,7 @@ function createGame(W){
     }
     /* snap turn */
     const rs=readStick('right');
-    if(G.snapDeg>0&&Math.abs(rs.x)>0.72&&G.turnCool<=0){
+    if(G.snapDeg>0&&!ADMIN.S.open&&Math.abs(rs.x)>0.72&&G.turnCool<=0){
       rig.rotation.y-=Math.sign(rs.x)*G.snapDeg*Math.PI/180;
       G.turnCool=CFG.walk.snapMs; A.ui(); haptic(1,0.2,30);
     }
@@ -1442,7 +1459,8 @@ function createGame(W){
 
     /* ground */
     const gy=groundAt(rig.position.x,rig.position.z,rig.position.y);
-    if(rig.position.y<=gy+0.02&&vel.y<=0.4){
+    if(ADMIN.fly){ grounded=false; }
+    else if(rig.position.y<=gy+0.02&&vel.y<=0.4){
       if(!grounded&&vel.y<-3.2){ A.thud(.6,rig.position); emitNoise(rig.position.clone(),0.7); burst(tmpC.copy(rig.position).setY(rig.position.y+0.06),10,0x7f8478,1.6,0.4); haptic(0,.5,80); haptic(1,.5,80); }
       rig.position.y=gy;
       if(vel.y<0) vel.y=0;
@@ -1451,11 +1469,13 @@ function createGame(W){
       vel.z=damp(vel.z,0,CFG.push.groundDrag,dt);
     }else grounded=false;
     /* keep the player inside the store shell */
-    rig.position.x=clamp(rig.position.x,-39.2,33.2);
-    rig.position.z=clamp(rig.position.z,-33.2,33.2);
+    if(!ADMIN.noclip){
+      rig.position.x=clamp(rig.position.x,-39.2,33.2);
+      rig.position.z=clamp(rig.position.z,-33.2,33.2);
+    }
     /* head collision, soft: a hard poke fades the screen instead of shoving you */
     camera.getWorldPosition(tmpA);
-    if(pushOut(tmpA,CFG.player.headRadius,tmpB,true)){
+    if(!ADMIN.noclip&&pushOut(tmpA,CFG.player.headRadius,tmpB,true)){
       const pen=tmpB.length();
       rig.position.add(tmpB);
       if(pen>0.055) G.blackout=Math.max(G.blackout,clamp((pen-0.055)/0.09,0,1));
@@ -1467,7 +1487,7 @@ function createGame(W){
   function updateFlat(dt){
     const f=(keys.KeyW?1:0)-(keys.KeyS?1:0), s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
     const sprint=keys.ShiftLeft||keys.ShiftRight;
-    const spd=(sprint?CFG.walk.sprint:CFG.walk.speed);
+    const spd=(sprint?CFG.walk.sprint:CFG.walk.speed)*ADMIN.speed;
     if(f||s){
       const l=Math.hypot(f,s)||1;
       rig.position.x+=(-Math.sin(flatYaw)*f+Math.cos(flatYaw)*s)/l*spd*dt;
@@ -1475,19 +1495,25 @@ function createGame(W){
       stepT-=dt;
       if(stepT<=0){ A.step(); stepT=sprint?0.30:0.44; emitNoise(rig.position.clone(),0.25); }
     }
-    if(keys.Space&&grounded){ vel.y=5.6; grounded=false; A.thud(.45); emitNoise(rig.position.clone(),0.5); }
+    if(keys.Space&&grounded){
+      vel.y=5.6; grounded=false;
+      if(!ADMIN.fly){ A.thud(.45); emitNoise(rig.position.clone(),0.5); }
+    }
+    if(ADMIN.fly&&keys.Space) rig.position.y+=6*dt;
     G.seated=G.seated; // flat ignores seated
     vel.y-=17*dt;
     rig.position.y+=vel.y*dt;
     const gy=groundAt(rig.position.x,rig.position.z,rig.position.y);
-    if(rig.position.y<=gy){ rig.position.y=gy; vel.y=0; grounded=true; }
+    if(rig.position.y<=gy){ rig.position.y=gy; if(!ADMIN.fly){ vel.y=0; } grounded=true; }
     else grounded=false;
-    rig.position.x=clamp(rig.position.x,-39.2,33.2);
-    rig.position.z=clamp(rig.position.z,-33.2,33.2);
+    if(!ADMIN.noclip){
+      rig.position.x=clamp(rig.position.x,-39.2,33.2);
+      rig.position.z=clamp(rig.position.z,-33.2,33.2);
+    }
     camera.position.set(0,Math.max(headY,rig.position.y+0.2)-rig.position.y+0.0,0);
     camera.rotation.set(flatPitch,flatYaw,0,'YXZ');
     camera.getWorldPosition(tmpA);
-    if(pushOut(tmpA,CFG.player.headRadius,tmpB,true)){ rig.position.add(tmpB); }
+    if(!ADMIN.noclip&&pushOut(tmpA,CFG.player.headRadius,tmpB,true)){ rig.position.add(tmpB); }
     moveSpeed=Math.hypot(f?spd:0,s?spd:0);
     G.soothe=damp(G.soothe,Math.min(1,moveSpeed/5),8,dt);
   }
@@ -1641,6 +1667,7 @@ function createGame(W){
   function setMonsterSpeed(m,base){ m.speed=base; }
 
   function updateMonsters(dt,t){
+    if(ADMIN.freeze) return;
     const r=CFG.rounds[G.round];
     camera.getWorldPosition(tmpA); const head=tmpA;
     /* the beam direction is spot -> spot target. Object3D.getWorldDirection
@@ -1956,19 +1983,17 @@ function createGame(W){
   function beginRound(idx){
     G.round=idx; G.taggedThisRound=0; G.grace=1.2; G.danger=0; G.heartT=0;
     placeOrbs(idx);
-    setMonsterCount(CFG.rounds[idx].monsters);
     resetBots(CFG.rounds[idx].bots);
     rig.position.set(spawn.x,0,spawn.z); rig.rotation.set(0,0,0);
     vel.set(0,0,0); grounded=true; prevHand[0]=prevHand[1]=null;
     if(!G.vr){ flatYaw=0; flatPitch=0; }
     camera.position.set(0,CFG.player.eye,0);
     G.timeLeft=CFG.rounds[idx].time; G.mode='play';
-    scene.fog.near=CFG.rounds[idx].fogNear; scene.fog.far=CFG.rounds[idx].fogFar;
-    hemi.intensity=0.16-idx*0.03;
+    DAYNIGHT.begin();                       // daylight first, monsters arrive at night
     feedGrp.visible=false; hudCache.k='';
     hideSummary(); showHUD(true);
     A.startShift();
-    say(CFG.rounds[idx].name+' — '+CFG.rounds[idx].blurb+'  ·  '+CFG.rounds[idx].goal+' orbs',4.2);
+    say(CFG.rounds[idx].name+' — lights on for '+Math.round(G.phaseT)+'s. '+CFG.rounds[idx].goal+' orbs to find.',4.2);
     G.lastRoundStart=clock.elapsedTime;
   }
   function startRun(){
@@ -2004,6 +2029,9 @@ function createGame(W){
   }
   function caught(){
     if(G.mode!=='play'||G.grace>0) return;
+    if(ADMIN.god){                            // admin: the monsters bounce off
+      G.grace=0.6; vel.set(0,0,0); return;
+    }
     G.mode='caught'; G.spectateT=CFG.catch.spectate;
     G.lives--; G.caughtCount++; G.taggedThisRound++;
     G.score=Math.max(0,G.score-80);
@@ -2121,16 +2149,323 @@ function createGame(W){
     const set=(el,v)=>{ if(el.textContent!==v) el.textContent=v; };
     set(elRound,'Shift '+(G.round+1)+'/3 · '+r.name);
     set(elOrbs,G.orbs+' / '+G.orbsGoal+' orbs');
+    const ph=G.phase==='night'?'Night':G.phase==='flicker'?'Lights failing…':'Daylight '+fmtTime(G.phaseT);
+    set(elPhase,ph);
+    elPhase.style.color=G.phase==='night'?'#e2564a':G.phase==='flicker'?'#e8c23a':'#9bd86a';
     set(elTime,fmtTime(G.timeLeft));
     set(elScore,G.score+' pts');
     set(elLives,(function(){ let s=''; for(let i=0;i<CFG.player.lives;i++) s+=i<G.lives?'●':'○'; return s; })());
     let obj='';
     if(G.mode==='play'){
-      obj=G.orbsLeft===1?'One orb left. Do not get greedy.':'Collect '+(G.orbsGoal-G.orbs)+' more orb'+(G.orbsGoal-G.orbs===1?'':'s')+'. Monsters hear your hands.';
+      if(G.phase==='day')
+        obj='Daylight — the store is empty for '+fmtTime(G.phaseT)+'. Take what you can before the lights fail.';
+      else if(G.phase==='flicker') obj='The lights are failing. Get where you want to be, now.';
+      else obj=G.orbsLeft===1?'One orb left. Do not get greedy.':'Collect '+(G.orbsGoal-G.orbs)+' more orb'+(G.orbsGoal-G.orbs===1?'':'s')+'. Monsters hear your hands.';
       if(G.danger>0.6) obj='Something is hunting you. Move.';
     }else if(G.mode==='caught'){ obj='Watching the security feed…'; }
     set(elObjective,obj);
   }
+  /* ===================== 11. DAY, NIGHT AND ADMIN =====================
+     A shift opens in daylight: the strip lights are on, the store is empty
+     and the orbs are free. Then the lights fail and the shift turns into the
+     night it is named for. The admin menu is a separate overlay — the same
+     list in flat mode (DOM) and in VR (a panel in front of you).
+     ==================================================================== */
+
+  const DAYNIGHT=(function(){
+    const LEN=[55,45,35], FLICK=6.5;
+    let buzzT=0;
+    function lights(kind){
+      const i=G.round||0, r=CFG.rounds[i];
+      if(kind==='day'){
+        hemi.intensity=1.02-i*0.05;
+        hemi.color.setHex(0xf3fbe8); hemi.groundColor.setHex(0x8d9a86);
+        if(stripMat) stripMat.color.setHex(0xe8f6e0);
+        scene.fog.near=9; scene.fog.far=52-i*4;
+        scene.fog.color.setHex(0x121a14);
+      }else if(kind==='night'){
+        hemi.intensity=0.16-i*0.03;
+        hemi.color.setHex(0x93ab9c); hemi.groundColor.setHex(0x0c110d);
+        if(stripMat) stripMat.color.setHex(0x232d24);
+        scene.fog.near=r.fogNear; scene.fog.far=r.fogFar;
+        scene.fog.color.setHex(0x040605);
+      }
+    }
+    function begin(){
+      G.phase='day'; G.phaseT=LEN[Math.min(G.round||0,2)];
+      lights('day'); setMonsterCount(0);
+    }
+    function goNight(){
+      if(G.phase==='night') return;
+      G.phase='night';
+      lights('night');
+      setMonsterCount(CFG.rounds[G.round||0].monsters);
+      A.tone(54,1.1,{type:'sawtooth',vol:.13,to:36});
+      A.noise(.8,{vol:.10,freq:1400,freqTo:180,type:'bandpass'});
+      say('The lights are out. They are awake.',3.4,true);
+      G.blackout=Math.max(G.blackout||0,0.6);
+    }
+    function toDay(){
+      G.phase='day'; G.phaseT=LEN[Math.min(G.round||0,2)];
+      lights('day'); setMonsterCount(0);
+      A.ui(); say('Daylight — lights on, nothing moving.',2.6);
+    }
+    function flicker(dt,t){
+      const n=Math.sin(t*41)*0.5+Math.sin(t*17.3)*0.5+Math.random()*0.45-0.22;
+      const on=n>0.12;
+      hemi.intensity=on?0.55+Math.random()*0.35:0.05;
+      if(stripMat) stripMat.color.setHex(on?0xc9e2c2:0x1a231b);
+      buzzT-=dt;
+      if(buzzT<=0){ A.noise(.07,{vol:.09,freq:2400,type:'highpass'}); buzzT=0.10+Math.random()*0.45; }
+    }
+    function update(dt){
+      if(G.mode!=='play') return;
+      if(G.phase==='day'){
+        G.phaseT-=dt;
+        if(G.phaseT<=0){ G.phase='flicker'; G.phaseT=FLICK; A.ui(); say('The lights are going out…',2.6); }
+      }else if(G.phase==='flicker'){
+        G.phaseT-=dt;
+        flicker(dt,clock.elapsedTime);
+        if(G.phaseT<=0) goNight();
+      }
+    }
+    return {begin,update,toDay,goNight,lights};
+  })();
+
+  /* ------------------------------ admin ------------------------------ */
+  const ADMIN=(function(){
+    const S={open:false,sel:0,fly:false,speed:1,pull:false,noclip:false,god:false,
+             freeze:false,reveal:false,light:false,lock:null};
+    const ROWS=[
+      {k:'fly',     label:'Fly',                   type:'toggle', note:'Stick moves you where you look'},
+      {k:'speed',   label:'Speed boost',           type:'cycle',  opts:[1,2,4], note:'Multiplies your movement'},
+      {k:'pull',    label:'Pull mod',              type:'toggle', note:'Aim at an orb or a wall and hold G / grip'},
+      {k:'noclip',  label:'Noclip',                type:'toggle', note:'Through shelves and walls'},
+      {k:'god',     label:'God mode',              type:'toggle', note:'Monsters cannot catch you'},
+      {k:'freeze',  label:'Freeze monsters',       type:'toggle', note:'They hold still'},
+      {k:'reveal',  label:'Reveal orbs',           type:'toggle', note:'Orbs glow through the walls'},
+      {k:'light',   label:'Flashlight always on',  type:'toggle', note:'The beam cannot be switched off'},
+      {k:'night',   label:'Force night',           type:'action', note:'Lights out, monsters awake'},
+      {k:'day',     label:'Force daylight',        type:'action', note:'Lights on, monsters gone'},
+      {k:'teleport',label:'Teleport to nearest orb',type:'action', note:''},
+      {k:'spawn',   label:'Spawn a monster ahead', type:'action', note:''},
+      {k:'close',   label:'Close menu',            type:'action', note:'Also: B on the right controller, or `'}
+    ];
+    const SPEED_CYCLE=[1,2,4];
+    let prevY=0, prevB=false, dom=null, rowsEl=[], vr=null, tex=null, ctx=null, cv=null;
+
+    /* ---------- flat-mode DOM panel ---------- */
+    function buildDom(){
+      const st=document.createElement('style');
+      st.textContent=`
+      #admin{position:fixed;z-index:11;right:16px;top:16px;width:330px;max-height:calc(100vh - 32px);overflow:auto;
+        padding:14px 14px 10px;border-radius:12px;background:linear-gradient(180deg,rgba(10,16,12,.96),rgba(6,10,8,.97));
+        border:1px solid rgba(155,216,106,.28);box-shadow:0 18px 50px rgba(0,0,0,.7);font-size:.82rem;color:#e8efe6}
+      #admin[hidden]{display:none}
+      #admin h3{margin:0 0 10px;font-size:.72rem;letter-spacing:.28em;text-transform:uppercase;color:#9bd86a}
+      #admin .arow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:.42rem .5rem;
+        border-radius:7px;cursor:pointer;border:1px solid transparent}
+      #admin .arow:hover{background:rgba(155,216,106,.08)}
+      #admin .arow.sel{background:rgba(155,216,106,.14);border-color:rgba(155,216,106,.45)}
+      #admin .arow .val{font-variant-numeric:tabular-nums;color:#9bd86a;font-weight:700;letter-spacing:.04em}
+      #admin .arow .val.off{color:#6f7d72}
+      #admin .arow small{display:block;color:#82918a;font-size:.7rem;margin-top:1px}
+      #admin .afoot{margin-top:8px;color:#6f7d72;font-size:.7rem;line-height:1.4}
+      `;
+      document.head.appendChild(st);
+      dom=document.createElement('div');
+      dom.id='admin'; dom.hidden=true;
+      dom.innerHTML='<h3>Admin</h3><div class="abody"></div><div class="afoot">↑↓ move · Enter / click to change · ` closes</div>';
+      document.body.appendChild(dom);
+      const body=dom.querySelector('.abody');
+      ROWS.forEach((r,i)=>{
+        const d=document.createElement('div');
+        d.className='arow'; d.dataset.i=String(i);
+        d.innerHTML='<div><span class="lb"></span><small></small></div><span class="val"></span>';
+        d.querySelector('.lb').textContent=r.label;
+        d.querySelector('small').textContent=r.note||'';
+        d.addEventListener('click',()=>{ S.sel=i; activate(); });
+        body.appendChild(d); rowsEl.push(d);
+      });
+    }
+    function paintDom(){
+      if(!dom) return;
+      dom.hidden=!S.open||G.vr;
+      ROWS.forEach((r,i)=>{
+        const el=rowsEl[i]; if(!el) return;
+        el.classList.toggle('sel',i===S.sel);
+        const v=el.querySelector('.val');
+        if(r.type==='toggle'){ const on=!!S[r.k]; v.textContent=on?'ON':'OFF'; v.classList.toggle('off',!on); }
+        else if(r.type==='cycle'){ v.textContent=S[r.k]+'×'; v.classList.toggle('off',S[r.k]===1); }
+        else { v.textContent='↦'; v.classList.remove('off'); }
+      });
+    }
+
+    /* ---------- VR panel ---------- */
+    function buildVr(){
+      cv=document.createElement('canvas'); cv.width=720; cv.height=660;
+      ctx=cv.getContext('2d'); tex=new T.CanvasTexture(cv);
+      const mesh=new T.Mesh(new T.PlaneGeometry(0.96,0.827),
+        new T.MeshBasicMaterial({map:tex,transparent:true,depthTest:false,fog:false}));
+      mesh.position.set(0,-0.02,-1.1); mesh.renderOrder=45; mesh.visible=false; camera.add(mesh);
+      vr=mesh;
+    }
+    function paintVr(){
+      if(!vr) return;
+      vr.visible=S.open&&G.vr;
+      if(!vr.visible) return;
+      const w=cv.width,h=cv.height;
+      ctx.clearRect(0,0,w,h);
+      ctx.fillStyle='rgba(6,11,8,.94)'; ctx.fillRect(0,0,w,h);
+      ctx.strokeStyle='rgba(155,216,106,.55)'; ctx.lineWidth=3; ctx.strokeRect(2,2,w-4,h-4);
+      ctx.textAlign='left'; ctx.fillStyle='#9bd86a'; ctx.font='bold 20px Arial';
+      ctx.fillText('ADMIN',26,40);
+      ctx.fillStyle='rgba(155,216,106,.35)'; ctx.fillRect(26,52,w-52,1);
+      const top=80, gap=Math.floor((h-top-64)/ROWS.length);
+      ROWS.forEach((r,i)=>{
+        const y=top+i*gap, on=i===S.sel;
+        if(on){ ctx.fillStyle='rgba(155,216,106,.16)'; ctx.fillRect(16,y-6,w-32,gap-6);
+                ctx.strokeStyle='rgba(155,216,106,.5)'; ctx.lineWidth=2; ctx.strokeRect(16,y-6,w-32,gap-6); }
+        ctx.textAlign='left'; ctx.fillStyle=on?'#e8efe6':'#c3d0c4'; ctx.font='bold 19px Arial';
+        ctx.fillText(r.label,32,y+16);
+        ctx.textAlign='right'; ctx.fillStyle='#9bd86a'; ctx.font='bold 19px Arial';
+        const v=r.type==='toggle'?(S[r.k]?'ON':'OFF'):r.type==='cycle'?(S[r.k]+'×'):'↦';
+        ctx.fillText(v,w-34,y+16);
+
+      });
+      ctx.textAlign='center'; ctx.fillStyle='#7d8c82'; ctx.font='14px Arial';
+      ctx.fillText('Stick ↑↓ choose · trigger or A to change · B closes',w/2,h-20);
+      tex.needsUpdate=true;
+    }
+
+    /* ---------- actions ---------- */
+    function activate(){
+      const r=ROWS[S.sel]; if(!r) return;
+      A.ui();
+      if(r.type==='toggle'){ S[r.k]=!S[r.k]; }
+      else if(r.type==='cycle'){ const i=SPEED_CYCLE.indexOf(S[r.k]); S[r.k]=SPEED_CYCLE[(i+1)%SPEED_CYCLE.length]; }
+      else{
+        if(r.k==='night'){ S.lock='night'; DAYNIGHT.goNight(); }
+        else if(r.k==='day'){ S.lock='day'; DAYNIGHT.toDay(); }
+        else if(r.k==='teleport'){ teleportToOrb(); }
+        else if(r.k==='spawn'){ spawnAhead(); }
+        else if(r.k==='close'){ S.open=false; }
+      }
+      if(r.k==='fly'){ if(S.fly){ vel.set(0,0,0); } else { grounded=true; } }
+      if(r.k==='reveal') applyReveal();
+      paintDom(); if(G.vr) paintVr();
+    }
+    function applyReveal(){
+      [orbCoreMat,orbShellMat,haloMat].forEach(m=>{
+        if(!m) return;
+        m.depthTest=!S.reveal; m.needsUpdate=true;
+      });
+    }
+    function teleportToOrb(){
+      const live=orbs.filter(o=>o.active);
+      if(!live.length){ say('No orbs left in this shift.',2.2,true); return; }
+      camera.getWorldPosition(tmpA);
+      let best=live[0],bd=1e9;
+      for(const o of live){ const d=o.g.position.distanceTo(tmpA); if(d<bd){bd=d;best=o;} }
+      rig.position.set(best.g.position.x-0.4,Math.max(0,best.g.position.y-1.35),best.g.position.z);
+      vel.set(0,0,0); G.blackout=1; say('Teleported.',1.6);
+    }
+    function spawnAhead(){
+      camera.getWorldPosition(tmpA); camera.getWorldDirection(tmpB);
+      const p=tmpC.copy(tmpA).addScaledVector(tmpB,3); p.y=0;
+      const m=monsters.find(mo=>!mo.g.visible);
+      if(!m){ say('Every monster is already out.',2.2,true); return; }
+      m.g.position.copy(p); m.home.copy(p); m.g.visible=true;
+      m.state='patrol'; m.aware=0; m.cool=0; m.stunT=0;
+      say('One more, right there.',2.2);
+    }
+
+    /* ---------- pull ---------- */
+    let grapple=null;
+    function pull(dt,held){
+      if(!S.pull||!held){ grapple=null; return; }
+      camera.getWorldPosition(tmpA); camera.getWorldDirection(tmpB);
+      /* an orb near the aim line comes to you */
+      let best=null,bd=0.95;
+      for(const o of orbs){
+        if(!o.active) continue;
+        const v=tmpC.subVectors(o.g.position,tmpA);
+        const along=v.dot(tmpB);
+        if(along<0.4||along>16) continue;
+        const perp=Math.sqrt(Math.max(0,v.lengthSq()-along*along));
+        if(perp<bd){ bd=perp; best=o; }
+      }
+      if(best){ best.g.position.lerp(tmpA,0.16); return; }
+      /* otherwise the wall you point at pulls you in */
+      const hit=rayWorld(tmpA,tmpB,18);
+      if(hit){ rig.position.addScaledVector(tmpB,Math.min(9*dt,hit.dist)); }
+    }
+    function rayWorld(o,d,maxD){
+      const ray=new T.Ray(o.clone(),d.clone());
+      let best=null,bd=maxD;
+      const box=new T.Box3(), pt=new T.Vector3();
+      for(const c of colliders){
+        box.min.copy(c.min); box.max.copy(c.max);
+        if(ray.intersectBox(box,pt)){
+          const dist=pt.distanceTo(o);
+          if(dist<bd){ bd=dist; best={point:pt.clone(),dist}; }
+        }
+      }
+      return best;
+    }
+
+    /* ---------- VR input ---------- */
+    function vrInput(){
+      const s=renderer.xr.getSession&&renderer.xr.getSession(); if(!s) return;
+      let y=0,b=false,grip=false;
+      for(const src of s.inputSources){
+        const gp=src.gamepad; if(!gp) continue;
+        if(src.handedness!=='left'){
+          const ax=gp.axes||[];
+          const yy=ax.length>=4&&Math.abs(ax[3])>Math.abs(ax[1])?ax[3]:ax[1];
+          if(yy&&Math.abs(yy)>Math.abs(y)) y=yy;
+          if(gp.buttons&&gp.buttons[5]&&gp.buttons[5].pressed) b=true;
+        }
+        if(gp.buttons&&gp.buttons[1]&&gp.buttons[1].pressed) grip=true;
+      }
+      if(S.open){
+        if(Math.abs(y)>0.7) { const dir=y>0?-1:1; if(prevY===0){ S.sel=(S.sel+dir+ROWS.length)%ROWS.length; A.ui(); } prevY=1; }
+        else prevY=0;
+        if(b&&!prevB){ S.open=false; A.ui(); }
+      }else if(b&&!prevB){ S.open=true; A.ui(); }
+      prevB=b;
+      pull(1/72,grip);
+    }
+
+    /* ---------- frame ---------- */
+    function update(dt){
+      if(S.open){ if(G.vr){ vrInput(); paintVr(); } else paintDom(); }
+      else if(G.vr){ vrInput(); }
+      if(!G.vr) pull(dt,S.pull&&!!keys.KeyG);
+      if(S.light&&!flashOn) toggleFlash();
+      if(G.vr&&vr) vr.visible=S.open;
+      if(!G.vr&&dom) dom.hidden=!S.open;
+    }
+
+    function toggle(){ S.open=!S.open; A.ui(); paintDom(); if(G.vr) paintVr(); }
+    function open(v){ S.open=!!v; paintDom(); if(G.vr) paintVr(); }
+
+    buildDom(); buildVr();
+    addEventListener('keydown',e=>{
+      if(e.code==='Backquote'){ e.preventDefault(); toggle(); return; }
+      if(!S.open) return;
+      if(e.code==='ArrowUp'){ S.sel=(S.sel-1+ROWS.length)%ROWS.length; paintDom(); e.preventDefault(); }
+      else if(e.code==='ArrowDown'){ S.sel=(S.sel+1)%ROWS.length; paintDom(); e.preventDefault(); }
+      else if(e.code==='Enter'||e.code==='NumpadEnter'){ activate(); e.preventDefault(); }
+      else if(e.code==='Escape'){ S.open=false; paintDom(); }
+      else if(e.code==='KeyG'&&S.pull){ /* pull handled per frame */ }
+    });
+
+    return {S,toggle,open,update,activate,paintDom,paintVr,
+            get fly(){return S.fly}, get speed(){return S.speed}, get noclip(){return S.noclip},
+            get god(){return S.god}, get freeze(){return S.freeze},
+            pullHeld(){ return !!keys.KeyG; }};
+  })();
 
   /* =============================== 14. LOBBY =========================== */
   const qTmp=new T.Quaternion();
@@ -2196,6 +2531,7 @@ function createGame(W){
       /* You have to be able to walk to the green pad, so the lobby keeps the
          same hand locomotion as the shift; without this you stand still. */
       if(G.vr) updateVR(dt);
+      ADMIN.update(dt);
       lobbyUpdate(dt,t);
       updateBody(dt); updateOverlays(dt); updateWrist(dt);
       updateParticles(dt); updateHUD();
@@ -2204,6 +2540,7 @@ function createGame(W){
     if(G.mode==='play'){
       G.grace=Math.max(0,G.grace-dt);
       if(G.vr) updateVR(dt); else updateFlat(dt);
+      DAYNIGHT.update(dt);
       updateBody(dt);
       updateOrbs(dt,t);
       updateMonsters(dt,t);
@@ -2211,6 +2548,7 @@ function createGame(W){
       updateParticles(dt);
       updateOverlays(dt);
       updateWrist(dt);
+      ADMIN.update(dt);
       if(G.mode==='play'){
         G.timeLeft-=dt;
         const sec=Math.ceil(G.timeLeft);
