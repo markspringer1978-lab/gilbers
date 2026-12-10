@@ -572,6 +572,9 @@ function initWorld(){
   // west wing floor (warehouse + staff room)
   const wingFloor=new T.Mesh(new T.PlaneGeometry(14,68),M.concrete);
   wingFloor.rotation.x=-Math.PI/2; wingFloor.position.set(-33,0.001,0); wingFloor.receiveShadow=true; scene.add(wingFloor);
+  /* The floor is only a plane to look at, so give it a real collider: in
+     gorilla mode your hands have to be able to push off the ground. */
+  colliders.push({min:V3(-40.5,-1.4,-35.5),max:V3(34.5,0,35.5),stand:true});
   // dark stain decals on the floor: cheap, one texture-free material
   (function stains(){
     const {ctx,tex}=makeCanvas(128,128);
