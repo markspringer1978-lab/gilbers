@@ -1381,7 +1381,10 @@ function createGame(W){
       if(has){
         const pen=tmpA.length()||0.001;
         const n=tmpA.divideScalar(pen);
-        rig.position.addScaledVector(n,Math.min(pen,0.09)*0.9);
+        /* Only shallow contact pushes you out of a surface. Deep penetration
+           means the hand is inside a shelf — lifting the player out of that
+           launches you into the air, so leave it to the sweep impulse. */
+        if(pen<0.14) rig.position.addScaledVector(n,Math.min(pen,0.06)*0.55);
         if(cool[i]<=0){
           const pv=prevHand[i];
           if(pv){
@@ -1430,7 +1433,10 @@ function createGame(W){
     }else{
       G.soothe=Math.max(0,G.soothe-dt*2.6);
     }
-    vel.y-=(contacts>0?3.5:17)*dt;
+    /* holding a surface softens gravity; free fall stays heavy so you never
+       hang in the air above the store */
+    vel.y-=(contacts>0?3.5:21)*dt;
+    if(!grounded&&contacts===0&&vel.y>0) vel.y-=6*dt;
     const maxAir=CFG.push.maxSpeed*1.22;
     const hs=Math.hypot(vel.x,vel.z);
     if(hs>maxAir){ vel.x*=maxAir/hs; vel.z*=maxAir/hs; }
@@ -1469,6 +1475,15 @@ function createGame(W){
       vel.x=damp(vel.x,0,CFG.push.groundDrag,dt);
       vel.z=damp(vel.z,0,CFG.push.groundDrag,dt);
     }else grounded=false;
+    /* a light horizontal nudge keeps your chest out of shelves, so a hand
+       cannot end up buried in one; it never moves you vertically */
+    if(!ADMIN.noclip){
+      camera.getWorldPosition(tmpA);
+      const bodyY=rig.position.y+1.1;
+      if(pushOut(tmpB.set(tmpA.x,bodyY,tmpA.z),0.16,tmpC,true)){
+        rig.position.x+=tmpC.x; rig.position.z+=tmpC.z;
+      }
+    }
     /* keep the player inside the store shell */
     if(!ADMIN.noclip){
       rig.position.x=clamp(rig.position.x,-39.2,33.2);
@@ -1482,6 +1497,8 @@ function createGame(W){
       rig.position.add(tmpB);
       if(pen>0.055) G.blackout=Math.max(G.blackout,clamp((pen-0.055)/0.09,0,1));
     }
+    if(rig.position.y<-0.05){ rig.position.y=-0.05; if(vel.y<0) vel.y=0; }
+    if(rig.position.y>CFG.world.h-0.4){ rig.position.y=CFG.world.h-0.4; if(vel.y>0) vel.y=0; }
     moveSpeed=Math.hypot(vel.x,vel.z);
   }
 
@@ -2244,6 +2261,7 @@ function createGame(W){
       {k:'light',   label:'Flashlight always on',  type:'toggle', note:'The beam cannot be switched off'},
       {k:'night',   label:'Force night',           type:'action', note:'Lights out, monsters awake'},
       {k:'day',     label:'Force daylight',        type:'action', note:'Lights on, monsters gone'},
+      {k:'drop',    label:'Drop to the floor',     type:'action', note:'If you end up hanging in the air'},
       {k:'teleport',label:'Teleport to nearest orb',type:'action', note:''},
       {k:'spawn',   label:'Spawn a monster ahead', type:'action', note:''},
       {k:'close',   label:'Close menu',            type:'action', note:'Also: B on the right controller, or `'}
@@ -2344,6 +2362,7 @@ function createGame(W){
       else{
         if(r.k==='night'){ S.lock='night'; DAYNIGHT.goNight(); }
         else if(r.k==='day'){ S.lock='day'; DAYNIGHT.toDay(); }
+        else if(r.k==='drop'){ rig.position.y=0; vel.set(0,0,0); G.blackout=0.6; say('Back on the floor.',1.6); }
         else if(r.k==='teleport'){ teleportToOrb(); }
         else if(r.k==='spawn'){ spawnAhead(); }
         else if(r.k==='close'){ S.open=false; }
