@@ -139,7 +139,7 @@ kbd{font:inherit;font-size:.78rem;background:rgba(255,255,255,.09);border:1px so
     <details id="howto">
       <summary>How to play</summary>
       <div class="howto">
-        <p><strong>Move in VR (Gorilla Tag style):</strong> put a palm on the floor, a shelf or a wall and sweep it fast — you move at the speed your hand swept, and you keep gliding after the hand leaves. Two hands at once average out, so leaning on both does not make you faster. Push a wall at an angle to kick off it, and grab the top of a shelf to pull yourself up. On the left controller <kbd>Y</kbd> switches between hands-only and hands + stick walking; hands-only is the default and how the store is meant to be played.</p>
+        <p><strong>Move in VR (Gorilla Tag style):</strong> put a palm on the floor, a shelf or a wall and sweep it fast — you move at the speed your hand swept, and you keep gliding after the hand leaves. Two hands at once average out, so leaning on both does not make you faster. Push a wall at an angle to kick off it, and grab the top of a shelf to pull yourself up. In hands-only mode your body has no collision at all — only your two hands touch the store, so you cannot stand on crates or shelf tops, you hang from them. On the left controller <kbd>Y</kbd> switches between hands-only and hands + stick walking; hands-only is the default and how the store is meant to be played.</p>
         <p><strong>Move without VR:</strong> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, drag to look, <kbd>Space</kbd> to push off the floor, <kbd>F</kbd> for the flashlight, <kbd>Shift</kbd> to sprint.</p>
         <p><strong>Day and night:</strong> every shift opens in daylight — the ceiling lights are on and the store is empty, so that is your window to move the orbs. Then the lights flicker, die, and the red things come out. Watch the day/night chip for how long you have.</p>
         <p><strong>Goal:</strong> collect every orb in the shift, avoid the red things, keep the AI survivors alive. Three shifts, each darker and faster than the last.</p>
@@ -1460,7 +1460,9 @@ function createGame(W){
     G.turnCool-=dt;
 
     /* ground */
-    const gy=groundAt(rig.position.x,rig.position.z,rig.position.y);
+    /* Gorilla Tag mode: nothing but the store floor carries your weight —
+       no body, no legs, so you cannot stand on crates or shelf tops. */
+    const gy=G.gorilla?0:groundAt(rig.position.x,rig.position.z,rig.position.y);
     if(ADMIN.fly){ grounded=false; }
     else if(rig.position.y<=gy+0.02&&vel.y<=0.4){
       if(!grounded&&vel.y<-3.2){ A.thud(.6,rig.position); emitNoise(rig.position.clone(),0.7); burst(tmpC.copy(rig.position).setY(rig.position.y+0.06),10,0x7f8478,1.6,0.4); haptic(0,.5,80); haptic(1,.5,80); }
@@ -1475,9 +1477,10 @@ function createGame(W){
       rig.position.x=clamp(rig.position.x,-39.2,33.2);
       rig.position.z=clamp(rig.position.z,-33.2,33.2);
     }
-    /* head collision, soft: a hard poke fades the screen instead of shoving you */
+    /* head collision, soft: a hard poke fades the screen instead of shoving you.
+       In gorilla mode the head does not collide either — hands only. */
     camera.getWorldPosition(tmpA);
-    if(!ADMIN.noclip&&pushOut(tmpA,CFG.player.headRadius,tmpB,true)){
+    if(!G.gorilla&&!ADMIN.noclip&&pushOut(tmpA,CFG.player.headRadius,tmpB,true)){
       const pen=tmpB.length();
       rig.position.add(tmpB);
       if(pen>0.055) G.blackout=Math.max(G.blackout,clamp((pen-0.055)/0.09,0,1));
